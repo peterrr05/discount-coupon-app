@@ -1,0 +1,52 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks:
+      - coupon-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: discount-coupon-app:local
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      APP_GEOLOCATION_LOCAL_FALLBACK_COUNTRY: ${APP_GEOLOCATION_LOCAL_FALLBACK_COUNTRY:-PL}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    networks:
+      - coupon-net
+    volumes:
+      - coupon-data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 40s
+    stop_grace_period: 40s
+
+networks:
+  coupon-net:
+    driver: bridge
+
+volumes:
+  redis-data:
+  coupon-data:
